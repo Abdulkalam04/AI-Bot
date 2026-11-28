@@ -3,6 +3,7 @@ import { GoogleGenAI, Type, type FunctionDeclaration, type Tool } from "@google/
 import { resolveContext, type ResolvedContext } from "@/lib/dateContext";
 import { auth } from "@/auth";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { parseGeminiError } from "@/lib/geminiError";
 
 type ChatMessage = {
   role: "user" | "assistant" | "model";
@@ -57,10 +58,8 @@ const functionDeclarations: FunctionDeclaration[] = [
   {
     name: "list_tasks",
     description: "List the user's tasks from My day.",
-    parameters: {
-      type: Type.OBJECT,
-      properties: {},
-    },
+    // No `parameters` on purpose: Gemini rejects an OBJECT schema with empty `properties`
+    // ("should be non-empty for OBJECT type") and that fails EVERY request that sends the tools.
   },
   {
     name: "complete_task",
@@ -162,86 +161,6 @@ function errorResponse(
 function validationError(message: string, field?: string) {
   console.error("[chat] 400:", message);
   return errorResponse(message, 400, { field, source: "validation" });
-}
-
-function extractStatus(error: unknown): number {
-  if (isRecord(error)) {
-    if (typeof error.status === "number") return error.status;
-    if (typeof error.statusCode === "number") return error.statusCode;
-    if (typeof error.code === "number") return error.code;
-  }
-  return 500;
-}
-
-function extractSafeError(error: unknown, apiKey?: string): { status: number; message: string } {
-  let status = extractStatus(error);
-  let rawMessage = "";
-
-  if (isRecord(error) && typeof error.message === "string") {
-    rawMessage = error.message;
-  } else if (error instanceof Error) {
-    rawMessage = error.message;
-  } else {
-    rawMessage = String(error ?? "");
-  }
-
-  const msg = sanitize(rawMessage, apiKey);
-  const lower = msg.toLowerCase();
-
-  // Rate limit / Quota exceeded (429)
-  if (
-    status === 429 ||
-    lower.includes("429") ||
-    lower.includes("resource_exhausted") ||
-    lower.includes("quota") ||
-    lower.includes("rate limit")
-  ) {
-    return { status: 429, message: "Rate limit reached" };
-  }
-
-  // Invalid API key / Auth issues (400, 401, 403)
-  if (
-    status === 401 ||
-    status === 403 ||
-    lower.includes("api key not valid") ||
-    lower.includes("invalid api key") ||
-    lower.includes("api_key_invalid") ||
-    lower.includes("api key is invalid") ||
-    lower.includes("unauthenticated")
-  ) {
-    const realStatus = status === 401 || status === 403 ? status : 400;
-    return { status: realStatus, message: "Invalid API key" };
-  }
-
-  // Bad request (400)
-  if (status === 400 || lower.includes("bad request") || lower.includes("invalid argument")) {
-    let reason = "Invalid request";
-    const match = msg.match(/(?:bad request|invalid argument)[:\-]?\s*([^.,\n]{3,60})/i);
-    if (match && match[1]?.trim()) {
-      reason = match[1].trim();
-    } else {
-      const firstLine = msg.split("\n")[0].replace(/^.*?(?:error|exception)[:\s]*/i, "").trim();
-      if (firstLine && firstLine.length < 60 && !firstLine.includes("http")) {
-        reason = firstLine;
-      }
-    }
-    return { status: 400, message: `Gemini rejected the request: ${reason}` };
-  }
-
-  // Overloaded / Unavailable (503)
-  if (status === 503 || lower.includes("overloaded") || lower.includes("unavailable")) {
-    return { status: 503, message: "The assistant is overloaded. Please try again shortly." };
-  }
-
-  // Not found (404)
-  if (status === 404 || lower.includes("not found")) {
-    return { status: 404, message: "Model or resource not found" };
-  }
-
-  return {
-    status: status >= 400 && status < 600 ? status : 500,
-    message: status >= 500 ? "Internal assistant error" : `Gemini error (${status})`,
-  };
 }
 
 export async function POST(request: Request) {
@@ -409,8 +328,10 @@ export async function POST(request: Request) {
   ].filter(Boolean).join("\n");
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const contents = chatRequest.messages.map((message, idx) => {
+    // IMPORTANT: @google/genai >= 3.x defaults to API version "v1", which does NOT allow function calling
+    // ("Function calling is not enabled for api version v1"). Tools need "v1beta".
+    const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: "v1beta" } });
+    const rawContents = chatRequest.messages.map((message, idx) => {
       const role = message.role === "assistant" || message.role === "model" ? "model" : "user";
       const parts: Array<Record<string, unknown>> = [];
       if (typeof message.text === "string" && message.text) {
@@ -459,6 +380,14 @@ export async function POST(request: Request) {
       return { role, parts };
     });
 
+    // Gemini rejects turns with no parts and conversations that start with a model turn.
+    // (A failed earlier request can leave empty or one-sided turns in the history.)
+    const contents = rawContents.filter((c) => c.parts.length > 0);
+    while (contents.length > 0 && contents[0].role !== "user") contents.shift();
+    if (contents.length === 0) {
+      return validationError("Invalid field: messages (no usable text to send)", "messages");
+    }
+
     const stream = await ai.models.generateContentStream({
       model: "gemini-2.5-flash",
       contents,
@@ -502,19 +431,16 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
-    const rawMessage = error instanceof Error ? error.message : String(error ?? "");
-    const stack = error instanceof Error ? error.stack : undefined;
-    const sanitizedMsg = sanitize(rawMessage, apiKey);
-    const sanitizedStack = stack ? sanitize(stack, apiKey) : undefined;
-    const errStatus = isRecord(error) && typeof error.status === "number"
-      ? error.status
-      : (error instanceof Error && "status" in error && typeof (error as any).status === "number"
-        ? (error as any).status
-        : undefined);
-
-    console.error("[chat] Gemini error:", errStatus, sanitizedMsg, sanitizedStack);
-
-    const { status, message } = extractSafeError(error, apiKey);
-    return errorResponse(message, status, { source: "gemini" });
+    const parsed = parseGeminiError(error, (t) => sanitize(t, apiKey));
+    // Full detail goes to the terminal (key already removed), a short clean message goes to the UI.
+    console.error(
+      "[chat] Gemini error:",
+      parsed.status,
+      parsed.apiStatus || "(no status word)",
+      parsed.wasJson ? "(JSON body)" : "(NON-JSON body, e.g. an HTML error page)",
+      "|",
+      parsed.detail || "(empty body)"
+    );
+    return errorResponse(parsed.message, parsed.status, { source: "gemini" });
   }
 }
