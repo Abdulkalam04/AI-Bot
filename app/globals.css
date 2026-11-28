@@ -3,6 +3,10 @@
 @property --s  { syntax: "<number>"; inherits: true; initial-value: 0; }
 @property --tx { syntax: "<number>"; inherits: true; initial-value: 0; }
 @property --cy { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --hop { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --peek  { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --peekX { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --peekY { syntax: "<number>"; inherits: false; initial-value: 0; }
 
 :root {
   --indigo: #463ac5;
@@ -13,13 +17,14 @@
   --surface-soft: #ededE9;
   --ink: #111111;
   --ink-2: #55554f;
-  --ink-3: #77776f;
+  --ink-3: #6a6a63; /* muted text; ≥4.5:1 on the light backgrounds (WCAG AA) */
   --ink-soft: #6b6b66;
   --bubble: #1b1b18;
   --hair: #e8e8e3;
   --shadow: rgba(30, 30, 20, 0.07);
   --white: #fff;
   --red: #e5253b;
+  --focus: #463ac5; /* keyboard focus ring */
   --font: var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   --col: 100%;
   --pad-x: 18px;
@@ -36,17 +41,27 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg);
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
+  /* clip (unlike hidden) can't be scrolled by focus()/scrollIntoView, e.g. tabbing into a sheet mid-animation,
+     which would otherwise shift the whole app up and expose the off-screen My day sheet */
+  overflow: clip;
   background: var(--bg);
 }
 
 button, input { font: inherit; }
-button:focus-visible {
-  outline: 2px solid var(--ink);
+/* Visible keyboard focus everywhere (mouse/touch focus stays clean thanks to :focus-visible). */
+:where(button, a, [role="button"], [role="option"], [role="menuitem"], [role="radio"], [tabindex]):focus-visible {
+  outline: 2.5px solid var(--focus);
   outline-offset: 2px;
 }
-input:focus-visible {
-  outline: none;
-  outline-offset: 0;
+:where(input, textarea, select):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Visually hidden, still read by screen readers. */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
 }
 
 @media (min-width: 640px) {
@@ -59,7 +74,11 @@ input:focus-visible {
   :root { --col: 840px; --vm: 1.4; }
 }
 
+:root { color-scheme: light; }
+/* native controls (scrollbars, date/time pickers, text selection) follow the theme too */
+:root[data-theme="dark"] { color-scheme: dark; }
 :root[data-theme="dark"] {
+  --focus: #9d95ff;
   --bg: #171719;
   --bg-deep: #111113;
   --surface: #202124;
@@ -74,14 +93,10 @@ input:focus-visible {
   --shadow: rgba(0, 0, 0, 0.28);
 }
 
-html[data-motion="calm"] .morph,
-html[data-motion="calm"] .pills i {
-  animation-duration: 14s, 18s;
-}
-
 html[data-motion="off"] *,
 html[data-motion="off"] *::before,
 html[data-motion="off"] *::after {
+  animation-delay: 0s !important;
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
@@ -89,9 +104,38 @@ html[data-motion="off"] *::after {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
+    animation-delay: 0s !important; /* delays timed for the splash would just leave things hidden */
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
 }
+
+/* ---- press feedback for every button (low specificity: component rules win) ---- */
+:where(button) {
+  transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s, background-color 0.2s, color 0.2s;
+}
+:where(button:not(:disabled)):active { transform: scale(0.96); }
+
+/* ---- skeleton loading placeholder: the shimmer is a translated gradient (compositor-only) ---- */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-soft);
+  border-radius: 12px;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--white) 55%, transparent), transparent);
+  animation: shimmer 1.3s ease-in-out infinite;
+}
+:root[data-theme="dark"] .skeleton::after {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--white) 8%, transparent), transparent);
+}
+@keyframes shimmer { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .skeleton::after { animation: none; display: none; } }
+html[data-motion="off"] .skeleton::after { animation: none; display: none; }

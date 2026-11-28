@@ -15,9 +15,6 @@ export const ComposeIcon = (p: SVGProps<SVGSVGElement>) => (
 export const CalendarIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><rect x="4" y="5" width="16" height="15" rx="2.5" /><path d="M4 10h16M9 3.5V7M15 3.5V7" /></svg>
 );
-export const UtensilsIcon = (p: SVGProps<SVGSVGElement>) => (
-  <svg {...base(p)}><path d="M7 3v7a2 2 0 0 0 4 0V3M9 3v18M17 21V3c-2.2 1.4-3 4-3 7v3h3" /></svg>
-);
 export const MicIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
 );
@@ -32,29 +29,8 @@ export const HangupIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
   </svg>
 );
-export const MoonStarIcon = (p: SVGProps<SVGSVGElement>) => (
-  <svg {...base(p)}><path d="M18 5h4M20 3v4" /><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></svg>
-);
-export const MusicIcon = (p: SVGProps<SVGSVGElement>) => (
-  <svg {...base(p)}><circle cx="8" cy="18" r="3.6" fill="currentColor" /><path d="M11.6 18V3l7 4" /></svg>
-);
-export const ClockIcon = (p: SVGProps<SVGSVGElement>) => (
-  <svg {...base(p)}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-);
 export const CheckIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)} strokeWidth={2.2}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-);
-export const CheckCircleFilledIcon = (p: SVGProps<SVGSVGElement>) => (
-  <svg width={18} height={18} viewBox="0 0 24 24" {...p}><circle cx="12" cy="12" r="10" fill="currentColor" /><path d="M7.5 12.4l3 3 6-6.4" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-);
-export const UsersIcon = (p: SVGProps<SVGSVGElement>) => (
-  <svg {...base(p)}><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5" /><path d="M15.5 4.9a3.2 3.2 0 0 1 0 6.2M17 14.3c2.2.5 3.5 2.2 3.5 4.7" /></svg>
-);
-export const MessageIcon = (p: SVGProps<SVGSVGElement>) => (
-  <svg {...base(p)}><path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5Z" /><path d="M8 9.5h8M8 12.5h5" /></svg>
-);
-export const BellIcon = (p: SVGProps<SVGSVGElement>) => (
-  <svg {...base(p)}><path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15L6 16.5Z" /><path d="M10 21h4" /></svg>
 );
 export const XIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)} strokeWidth={1.8}><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -128,4 +104,46 @@ export const LogOutIcon = (p: SVGProps<SVGSVGElement>) => (
     <polyline points="16 17 21 12 16 7" />
     <line x1="21" y1="12" x2="9" y2="12" />
   </svg>
+);
+export const SpeakerIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></svg>
+);
+export const SpeakerOffIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" /><path d="M16 9.5l5 5M21 9.5l-5 5" /></svg>
+);
+export const PencilIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg>
+);
+export const DownloadIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14" /></svg>
+);
+export const BellIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>
+);
+export const BellOffIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2H8" /><path d="M10 20.5a2 2 0 0 0 4 0M4 4l16 16" /></svg>
+);
+export const GripIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><circle cx="9" cy="6" r="1" /><circle cx="15" cy="6" r="1" /><circle cx="9" cy="12" r="1" /><circle cx="15" cy="12" r="1" /><circle cx="9" cy="18" r="1" /><circle cx="15" cy="18" r="1" /></svg>
+);
+export const SidebarIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M9.5 4.5v15" /></svg>
+);
+export const MenuIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M4 7h16M4 12h16M4 17h10" /></svg>
+);
+export const MoreIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><circle cx="6" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="18" cy="12" r="1.2" /></svg>
+);
+export const ClockIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><circle cx="12" cy="12" r="8" /><path d="M12 8v4.5l3 1.8" /></svg>
+);
+export const PlusIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M12 5v14M5 12h14" /></svg>
+);
+export const ChevronIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M9 6l6 6-6 6" /></svg>
+);
+export const FileIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z" /><path d="M14 3.5V8h4.5M9 13h6M9 16.5h4" /></svg>
 );

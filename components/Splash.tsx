@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import styles from "./Splash.module.css";
 
 /* ------------------------------------------------------------------
@@ -77,8 +77,7 @@ export default function Splash({ onDone }: { onDone: () => void }) {
   const grp = useRef<HTMLDivElement>(null);
   const blob = useRef<HTMLDivElement>(null);
   const eyes = useRef<HTMLDivElement>(null);
-  const doneRef = useRef(onDone);
-  doneRef.current = onDone;
+  const done = useEffectEvent(() => onDone());
 
   useEffect(() => {
     const el = root.current!;
@@ -90,7 +89,7 @@ export default function Splash({ onDone }: { onDone: () => void }) {
     const eyeList = Array.from(eyesEl.children) as HTMLElement[];
 
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const id = window.setTimeout(() => doneRef.current(), 120);
+      const id = window.setTimeout(() => done(), 120);
       return () => clearTimeout(id);
     }
 
@@ -125,7 +124,13 @@ export default function Splash({ onDone }: { onDone: () => void }) {
         hl2: rand() < 0.4,
       }));
 
-      // where the real mascot rests (mark it in Home.tsx with data-splash-target)
+      measureTarget(r);
+    };
+
+    // Where the real mascot rests (marked in Home.tsx with data-splash-target). Measured again on every frame
+    // of the lift: the layout can still change after the splash starts (e.g. the desktop sidebar appears and
+    // pushes the spot to the right), and a stale target would land the splash blob next to the real mascot.
+    const measureTarget = (r = el.getBoundingClientRect()) => {
       const t = document.querySelector("[data-splash-target]") as HTMLElement | null;
       if (t) {
         const b = t.getBoundingClientRect();
@@ -178,6 +183,7 @@ export default function Splash({ onDone }: { onDone: () => void }) {
       const indigo = `rgb(${lerp(7, 67, fe) | 0},${lerp(6, 56, fe) | 0},${lerp(15, 202, fe) | 0})`;
 
       const u = clamp((s - T.lift0) / T.lift);
+      if (u > 0) measureTarget(); // one getBoundingClientRect per frame, only during the ~1.2 s lift
       const e = ease(u);
 
       /* ---------- the sheet: a smooth wave with glossy lobes ---------- */
@@ -290,7 +296,7 @@ export default function Splash({ onDone }: { onDone: () => void }) {
       if (tq >= 1) {
         if (!finished) {
           finished = true;
-          doneRef.current();
+          done();
         }
         return;
       }

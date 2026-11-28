@@ -42,12 +42,14 @@ export function resolveContext(
   }
 
   if (iso === "weekend" || iso === "thisweekend") {
-    // The coming Saturday-Sunday
-    // If today is Saturday (6), Saturday is today (0 days away)
-    // If today is Sunday (0), coming Saturday is 6 days away
-    // For Mon-Fri (1..5), Saturday is 6 - dayOfWeek days away
-    const daysToSaturday = (6 - dayOfWeek + 7) % 7;
-    const sat = addDays(now, daysToSaturday);
+    // The current or coming Saturday-Sunday.
+    // Sunday (0): the weekend is already under way, so it is just today.
+    // Saturday (6): today and tomorrow. Mon-Fri: the coming Saturday and Sunday.
+    if (dayOfWeek === 0) {
+      const todayStr = formatLocalDate(now);
+      return { label: ctx.label, start: todayStr, end: todayStr };
+    }
+    const sat = addDays(now, 6 - dayOfWeek);
     const sun = addDays(sat, 1);
     return {
       label: ctx.label,
@@ -103,7 +105,7 @@ export function resolveContext(
 
  3. Sunday Behavior (Sunday, Nov 22, 2026):
     - tomorrow:    { start: "2026-11-23", end: "2026-11-23" } (Monday)
-    - weekend:     { start: "2026-11-28", end: "2026-11-29" } (coming Saturday-Sunday, +6 days)
+    - weekend:     { start: "2026-11-22", end: "2026-11-22" } (the weekend is today)
     - next-week:   { start: "2026-11-23", end: "2026-11-29" } (starts tomorrow Monday! +1 day, not +8)
 
  4. Year Boundary (Thursday, Dec 31, 2026):
@@ -114,7 +116,7 @@ export function resolveContext(
 
  5. Year Boundary on Sunday (Sunday, Dec 27, 2026):
     - next-week:   { start: "2026-12-28", end: "2027-01-03" } (Monday in 2026 to Sunday in 2027)
-    - weekend:     { start: "2027-01-02", end: "2027-01-03" } (coming Sat-Sun in 2027)
+    - weekend:     { start: "2026-12-27", end: "2026-12-27" } (the weekend is today)
 
  6. Pick a Date:
     - custom ISO:  resolveContext({ label: "Dec 25", iso: "2026-12-25" })

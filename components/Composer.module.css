@@ -6,6 +6,14 @@
   box-shadow: 0 10px 30px var(--shadow), 0 1px 0 color-mix(in srgb, var(--white) 80%, transparent) inset;
 }
 .input {
+  display: block;
+  resize: none;
+  field-sizing: content; /* grows with the text (Chrome 123+; JS fallback in Composer.tsx) */
+  min-height: 1.45em;
+  max-height: 150px; /* ~6 lines, then it scrolls */
+  overflow-y: auto;
+  line-height: 1.45;
+  padding: 0;
   width: 100%;
   border: 0;
   outline: 0;
@@ -57,10 +65,19 @@
   border-radius: 50%;
   background: var(--indigo);
   box-shadow: 0 0 0 2px var(--surface);
-  animation: dictationPulse 1.2s ease-in-out infinite;
+}
+/* recording pulse: a ring that grows and fades (transform/opacity, not an animated box-shadow) */
+.rec::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--indigo) 45%, transparent);
+  animation: dictationPulse 1.2s ease-out infinite;
 }
 @keyframes dictationPulse {
-  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--indigo) 12%, transparent); }
+  from { opacity: 0.7; transform: scale(1); }
+  to   { opacity: 0;   transform: scale(2.2); }
 }
 .listening {
   border-radius: 50%;
@@ -147,4 +164,50 @@
   line-height: 14px;
   text-align: center;
   letter-spacing: 0;
+}
+
+/* ---- feedback ---- */
+.tool { transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.2s, opacity 0.2s; }
+.tool:not(:disabled):active { transform: scale(0.9); }
+.send:not(:disabled):active { transform: scale(0.9); }
+@media (hover: hover) and (pointer: fine) {
+  .tool:not(:disabled):hover { color: var(--ink); }
+  .send.on:hover, .send.stop:hover { transform: scale(1.06); }
+}
+/* attached image thumbnails pop in */
+.thumb { animation: thumbIn 0.3s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+@keyframes thumbIn { from { opacity: 0; transform: scale(0.7); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .thumb { animation: none; }
+}
+
+/* keyboard focus in the text box: ring around the whole card (the textarea itself has no outline) */
+.card:has(.input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.input:focus-visible { outline: none; }
+
+/* ready to send: the accent colour (grey while empty) */
+.send.on { background: var(--indigo); }
+:global(html[data-theme="dark"]) .send.on { background: #6b61e3; }
+
+/* ---- attachments: file chips, drag and drop ---- */
+.fileChip {
+  position: relative; display: flex; align-items: center; gap: 8px;
+  max-width: 220px; height: 52px; padding: 6px 28px 6px 8px;
+  border-radius: 12px; border: 1px solid var(--hair); background: var(--surface-strong);
+  animation: thumbIn 0.3s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.fileIcon { width: 34px; height: 34px; flex: none; border-radius: 8px; display: grid; place-items: center; color: #fff; background: var(--ink-3); }
+.fileIcon[data-kind="pdf"] { background: #d4473b; }
+.fileIcon[data-kind="text"] { background: var(--indigo); }
+.fileText { min-width: 0; display: flex; flex-direction: column; }
+.fileName { font-size: 13px; font-weight: 550; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fileMeta { font-size: 11.5px; color: var(--ink-3); }
+.fileChip .thumbRemove { top: 6px; right: 6px; }
+.card { position: relative; }
+.dropping { outline: 2px dashed var(--indigo); outline-offset: 3px; }
+.dropHint {
+  position: absolute; inset: 0; z-index: 2; border-radius: inherit;
+  display: grid; place-items: center; pointer-events: none;
+  background: color-mix(in srgb, var(--indigo) 10%, var(--surface));
+  color: var(--indigo); font-weight: 600; font-size: 15px;
 }

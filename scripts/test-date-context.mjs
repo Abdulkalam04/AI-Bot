@@ -1,66 +1,7 @@
 import assert from "node:assert";
 
-// Inline copy or direct import of resolveContext logic for testing
-function formatLocalDate(date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function addDays(base, days) {
-  return new Date(base.getFullYear(), base.getMonth(), base.getDate() + days);
-}
-
-function resolveContext(ctx, now = new Date()) {
-  const iso = (ctx.iso || "").trim().toLowerCase();
-  const dayOfWeek = now.getDay();
-
-  if (iso === "today") {
-    const todayStr = formatLocalDate(now);
-    return { label: ctx.label, start: todayStr, end: todayStr };
-  }
-
-  if (iso === "tomorrow") {
-    const tmrStr = formatLocalDate(addDays(now, 1));
-    return { label: ctx.label, start: tmrStr, end: tmrStr };
-  }
-
-  if (iso === "weekend" || iso === "thisweekend") {
-    const daysToSaturday = (6 - dayOfWeek + 7) % 7;
-    const sat = addDays(now, daysToSaturday);
-    const sun = addDays(sat, 1);
-    return {
-      label: ctx.label,
-      start: formatLocalDate(sat),
-      end: formatLocalDate(sun),
-    };
-  }
-
-  if (iso === "next-week" || iso === "nextweek") {
-    const daysToMonday = dayOfWeek === 0 ? 1 : 8 - dayOfWeek;
-    const mon = addDays(now, daysToMonday);
-    const sun = addDays(mon, 6);
-    return {
-      label: ctx.label,
-      start: formatLocalDate(mon),
-      end: formatLocalDate(sun),
-    };
-  }
-
-  const match = ctx.iso?.match(/^(\d{4}-\d{2}-\d{2})/);
-  if (match) {
-    const dateStr = match[1];
-    return {
-      label: ctx.label,
-      start: dateStr,
-      end: dateStr,
-    };
-  }
-
-  const fallbackStr = formatLocalDate(now);
-  return { label: ctx.label, start: fallbackStr, end: fallbackStr };
-}
+// Run: npm test  (tsx lets this import the real TypeScript module, so it cannot drift)
+import { resolveContext } from "../lib/dateContext.ts";
 
 console.log("Running unit-style sanity checks for resolveContext...");
 
@@ -105,7 +46,7 @@ console.log("Running unit-style sanity checks for resolveContext...");
   assert.deepStrictEqual(tomorrow, { label: "Tomorrow", start: "2026-11-23", end: "2026-11-23" });
 
   const weekend = resolveContext({ label: "This weekend", iso: "weekend" }, sun);
-  assert.deepStrictEqual(weekend, { label: "This weekend", start: "2026-11-28", end: "2026-11-29" });
+  assert.deepStrictEqual(weekend, { label: "This weekend", start: "2026-11-22", end: "2026-11-22" });
 
   // On Sunday, next week begins tomorrow Monday (+1 day, NOT +8 days!)
   const nextWeek = resolveContext({ label: "Next week", iso: "next-week" }, sun);
@@ -142,7 +83,7 @@ console.log("Running unit-style sanity checks for resolveContext...");
   assert.deepStrictEqual(nextWeek, { label: "Next week", start: "2026-12-28", end: "2027-01-03" });
 
   const weekend = resolveContext({ label: "This weekend", iso: "weekend" }, dec27);
-  assert.deepStrictEqual(weekend, { label: "This weekend", start: "2027-01-02", end: "2027-01-03" });
+  assert.deepStrictEqual(weekend, { label: "This weekend", start: "2026-12-27", end: "2026-12-27" });
   console.log("✓ Test 5: Year boundary on Sunday passed");
 }
 

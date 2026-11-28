@@ -1,108 +1,123 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type RefObject } from "react";
 import styles from "./SettingsSheet.module.css";
-import { APP_NAME, APP_VERSION } from "@/lib/config";
+import { APP_NAME } from "@/lib/config";
 import { STRINGS } from "@/lib/strings";
-import { useSettings, type Appearance, type MotionSetting, type VoiceLanguage, type Persona } from "@/lib/settings";
+import { useSettings, type Appearance, type VoiceLanguage, type Persona } from "@/lib/settings";
 import { useSession, signOut } from "next-auth/react";
+import { clearAll as clearHistory } from "@/lib/history";
+import { clearAllTasks } from "@/lib/tasks";
 import { XIcon, LogOutIcon } from "./Icons";
+import { useVoiceInfo } from "@/hooks/useSpeech";
+import { VOICE_LANGUAGES, languageName } from "@/lib/voice/languages";
+import { promptInstall, useInstallState } from "@/lib/install";
+
+/** "Install Puddle" (Chrome/Edge/Android), an iPhone hint, or "Installed". Hidden when the browser can't install. */
+function InstallRow() {
+  const state = useInstallState();
+  if (state === "unavailable") return null;
+  return (
+    <section className={styles.row}>
+      <span className={styles.label}>App</span>
+      {state === "available" ? (
+        <button type="button" className={styles.clearButton} onClick={() => void promptInstall()}>
+          Install {APP_NAME}
+        </button>
+      ) : state === "ios" ? (
+        <span className={styles.installHint}>Share → Add to Home Screen</span>
+      ) : (
+        <span className={styles.installHint}>Installed</span>
+      )}
+    </section>
+  );
+}
+import { useSheetDialog } from "./useSheetDialog";
+import { useBottomSheet } from "./useBottomSheet";
 
 type Props = {
-  open: boolean;
   onClose: () => void;
-  onClearConversation: () => void;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
 };
 
-export default function SettingsSheet({ open, onClose, onClearConversation, returnFocusRef }: Props) {
+const languageOptions: { value: VoiceLanguage; label: string }[] = VOICE_LANGUAGES.map((lang) => ({ ...lang }));
+
+/** Tells the user whether this browser can listen and speak in the chosen language. */
+function VoiceSupportNote({ lang }: { lang: VoiceLanguage }) {
+  const info = useVoiceInfo(lang);
+  const name = languageName(lang);
+  // Only speak up when something won't work; otherwise the row is enough.
+  const problems = [
+    !info.recognitionSupported && "Speech input isn't supported in this browser (try Chrome or Edge); you can still type.",
+    !info.synthesisSupported && "Spoken replies aren't supported in this browser.",
+    info.synthesisSupported && info.voiceStatus === "none" && `No ${name} voice is installed, so replies won't be read aloud in ${name}.`,
+  ].filter(Boolean);
+  if (!problems.length) return null;
+  return (
+    <p className={styles.voiceNote} aria-live="polite">
+      {problems.join(" ")}
+    </p>
+  );
+}
+
+const personaOptions: { value: Persona; label: string }[] = [
+  { value: "friendly", label: "Friendly" },
+  { value: "concise", label: "Concise" },
+  { value: "formal", label: "Formal" },
+  { value: "custom", label: "Custom" },
+];
+
+/** Signing out wipes this browser's chats, tasks and offline cache so the next person can't see them. */
+async function signOutAndClear() {
+  clearHistory();
+  clearAllTasks();
+  try {
+    if ("caches" in window) {
+      const names = await caches.keys();
+      await Promise.all(names.map((name) => caches.delete(name)));
+    }
+  } catch {
+    // Cache API unavailable: nothing to clear
+  }
+  await signOut({ callbackUrl: "/signin" });
+}
+
+/** Render only while open, so the confirm and dropdown state start fresh each time. */
+export default function SettingsSheet({ onClose, returnFocusRef }: Props) {
   const settings = useSettings();
   const { data: session } = useSession();
-  const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const [confirmClear, setConfirmClear] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
-  const wasOpen = useRef(false);
+  const { sheetRef, backdropRef, closing, requestClose, onAnimationEnd, dragHandlers } = useBottomSheet(onClose);
+  useSheetDialog({ panelRef: sheetRef, initialFocusRef: closeRef, returnFocusRef, onClose: requestClose });
 
-  const languageOptions: { value: VoiceLanguage; label: string }[] = [
-    { value: "en-US", label: "English (US)" },
-    { value: "en-IN", label: "English (India)" },
-    { value: "hi-IN", label: "Hindi" },
-    { value: "es-ES", label: "Spanish" },
-    { value: "fr-FR", label: "French" },
-    { value: "de-DE", label: "German" },
-  ];
 
-  const personaOptions: { value: Persona; label: string }[] = [
-    { value: "friendly", label: "Friendly" },
-    { value: "concise", label: "Concise" },
-    { value: "formal", label: "Formal" },
-    { value: "custom", label: "Custom" },
-  ];
-
-  useEffect(() => {
-    if (!open) return;
-    setConfirmClear(false);
-    setOpenDropdown(null);
-    window.scrollTo(0, 0);
-    closeRef.current?.focus({ preventScroll: true });
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const nodes = panelRef.current?.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      );
-      if (!nodes?.length) return;
-      const first = nodes[0];
-      const last = nodes[nodes.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  useEffect(() => {
-    if (wasOpen.current && !open) {
-      window.scrollTo(0, 0);
-      returnFocusRef.current?.focus({ preventScroll: true });
-    }
-    wasOpen.current = open;
-  }, [open, returnFocusRef]);
-
-  if (!open) return null;
-
-  const setAppearance = (appearance: Appearance) => settings.setSettings({ ...settings, appearance });
-  const setMotion = (motion: MotionSetting) => settings.setSettings({ ...settings, motion });
-  const setSpeakReplies = (speakReplies: boolean) => settings.setSettings({ ...settings, speakReplies });
-  const setPersona = (persona: Persona) => settings.setSettings({ ...settings, persona });
+  const setAppearance = (appearance: Appearance) => settings.setSettings({ appearance });
+  const setSpeakReplies = (speakReplies: boolean) => settings.setSettings({ speakReplies });
+  const setPersona = (persona: Persona) => settings.setSettings({ persona });
   const setCustomInstructions = (customInstructions: string) =>
-    settings.setSettings({ ...settings, customInstructions: customInstructions.slice(0, 500) });
+    settings.setSettings({ customInstructions: customInstructions.slice(0, 500) });
 
   const CUSTOM_MAX = 500;
 
   return (
-    <div className={styles.layer} role="presentation">
-      <button className={styles.backdrop} aria-label="Close settings" onClick={onClose} />
-      <div ref={panelRef} className={styles.sheet} role="dialog" aria-modal="true" aria-label={STRINGS.settings}>
+    <div className={styles.layer} role="presentation" data-closing={closing || undefined}>
+      <button ref={backdropRef} className={styles.backdrop} aria-label="Close settings" onClick={requestClose} />
+      <div ref={sheetRef} onAnimationEnd={onAnimationEnd} className={styles.sheet} role="dialog" aria-modal="true" aria-label={STRINGS.settings}>
+        {/* drag the handle or header down to close */}
+        <div className={styles.grabArea} {...dragHandlers}>
+          <div className={styles.handle} aria-hidden="true" />
         <header className={styles.header}>
           <h2>{STRINGS.settings}</h2>
-          <button ref={closeRef} className={styles.close} aria-label={STRINGS.close} onClick={onClose}><XIcon /></button>
+          <button ref={closeRef} className={styles.close} aria-label={STRINGS.close} onClick={requestClose}><XIcon /></button>
         </header>
+        </div>
 
         <div className={styles.rows}>
           <section className={styles.row}>
             <span className={styles.label}>{STRINGS.appearance}</span>
             <Segmented
+              label={STRINGS.appearance}
               value={settings.appearance}
               options={[
                 { value: "light", label: "Light" },
@@ -114,21 +129,9 @@ export default function SettingsSheet({ open, onClose, onClearConversation, retu
           </section>
 
           <section className={styles.row}>
-            <span className={styles.label}>{STRINGS.motion}</span>
-            <Segmented
-              value={settings.motion}
-              options={[
-                { value: "full", label: "Full" },
-                { value: "calm", label: "Calm" },
-                { value: "off", label: "Off" },
-              ]}
-              onChange={(value) => setMotion(value as MotionSetting)}
-            />
-          </section>
-
-          <section className={styles.row}>
             <span className={styles.label}>{STRINGS.speakReplies}</span>
             <Segmented
+              label={STRINGS.speakReplies}
               value={settings.speakReplies ? "on" : "off"}
               options={[
                 { value: "on", label: "On" },
@@ -143,11 +146,12 @@ export default function SettingsSheet({ open, onClose, onClearConversation, retu
             label={STRINGS.voiceLanguage}
             value={settings.voiceLanguage}
             options={languageOptions}
-            onChange={(val) => settings.setSettings({ ...settings, voiceLanguage: val })}
+            onChange={(val) => settings.setSettings({ voiceLanguage: val })}
             isOpen={openDropdown === "voice-language-list"}
             onToggle={() => setOpenDropdown((cur) => (cur === "voice-language-list" ? null : "voice-language-list"))}
             onClose={() => setOpenDropdown(null)}
           />
+          <VoiceSupportNote lang={settings.voiceLanguage} />
 
           <SelectRow
             id="persona-list"
@@ -180,57 +184,73 @@ export default function SettingsSheet({ open, onClose, onClearConversation, retu
             </section>
           )}
 
-          <section className={`${styles.row} ${styles.clearRow}`}>
-            {confirmClear ? (
-              <>
-                <span className={styles.label}>{STRINGS.areYouSure}</span>
-                <div className={styles.confirm}>
-                  <button onClick={() => setConfirmClear(false)}>{STRINGS.cancel}</button>
-                  <button className={styles.danger} onClick={onClearConversation}>{STRINGS.clear}</button>
-                </div>
-              </>
-            ) : (
-              <button className={styles.clearButton} onClick={() => setConfirmClear(true)}>{STRINGS.clearConversation}</button>
-            )}
-          </section>
+          <InstallRow />
 
           {session?.user && (
             <section className={styles.accountRow}>
               <div className={styles.accountInfo}>
-                <span className={styles.accountLabel}>Account</span>
-                <span className={styles.accountEmail} title={session.user.email ?? ""}>
-                  {session.user.name ? `${session.user.name} (${session.user.email})` : session.user.email}
+                <span className={styles.accountLabel}>{STRINGS.account}</span>
+                <span className={styles.accountEmail} title={session.user.email ?? session.user.name ?? ""}>
+                  {/* Guests have a name but no email; Google users have both. */}
+                  {[session.user.name, session.user.email ? `(${session.user.email})` : ""].filter(Boolean).join(" ") || "Signed in"}
                 </span>
               </div>
               <button
                 type="button"
                 className={styles.signOutButton}
-                onClick={() => signOut({ callbackUrl: "/signin" })}
-                aria-label="Sign out"
+                onClick={() => void signOutAndClear()}
+                aria-label={STRINGS.signOut}
               >
                 <LogOutIcon width={14} height={14} />
-                <span>Sign out</span>
+                <span>{STRINGS.signOut}</span>
               </button>
             </section>
           )}
         </div>
 
-        <footer className={styles.footer}>{APP_NAME} &middot; v{APP_VERSION}</footer>
       </div>
     </div>
   );
 }
 
-function Segmented({ value, options, onChange }: { value: string; options: { value: string; label: string }[]; onChange: (value: string) => void }) {
+/** Radio group with the standard keyboard pattern: one Tab stop, arrow keys move the selection. */
+function Segmented({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
   const selected = options.findIndex((option) => option.value === value);
+  const groupRef = useRef<HTMLDivElement>(null);
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const next = (Math.max(0, selected) + step + options.length) % options.length;
+    onChange(options[next].value);
+    groupRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus();
+  };
   return (
-    <div className={styles.segmented} role="radiogroup" style={{ "--selected": selected, "--count": options.length } as CSSProperties}>
+    <div
+      ref={groupRef}
+      className={styles.segmented}
+      role="radiogroup"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      style={{ "--selected": selected, "--count": options.length } as CSSProperties}
+    >
       <span className={styles.pill} />
-      {options.map((option) => (
+      {options.map((option, i) => (
         <button
           key={option.value}
           role="radio"
           aria-checked={value === option.value}
+          tabIndex={i === Math.max(0, selected) ? 0 : -1}
           className={value === option.value ? styles.active : ""}
           onClick={() => onChange(option.value)}
         >
@@ -271,16 +291,15 @@ function SelectRow<T extends string>({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [openUpward, setOpenUpward] = useState(false);
 
+  const closeMenu = useEffectEvent(() => onClose());
   useEffect(() => {
     if (!isOpen) return;
     const onOutside = (event: PointerEvent) => {
-      if (!controlRef.current?.contains(event.target as Node)) {
-        onClose();
-      }
+      if (!controlRef.current?.contains(event.target as Node)) closeMenu();
     };
     document.addEventListener("pointerdown", onOutside);
     return () => document.removeEventListener("pointerdown", onOutside);
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || !controlRef.current) return;
@@ -308,6 +327,7 @@ function SelectRow<T extends string>({
           type="button"
           className={styles.languageButton}
           role="combobox"
+          aria-label={`${label}: ${selectedOption?.label ?? value}`}
           aria-haspopup="listbox"
           aria-expanded={isOpen}
           aria-controls={id}

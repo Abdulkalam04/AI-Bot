@@ -11,7 +11,8 @@
   inset: 0;
   border: 0;
   background: color-mix(in srgb, var(--ink) 32%, transparent);
-  backdrop-filter: blur(3px);
+  /* no backdrop-filter: blurring live content behind a moving sheet is expensive on phones */
+  animation: backdropIn 0.3s ease-out both;
 }
 .sheet {
   position: relative;
@@ -319,4 +320,66 @@
     from { opacity: 0; transform: scale(0.88); }
     to { opacity: 1; transform: scale(1); }
   }
+}
+
+.voiceNote {
+  margin: -4px 4px 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+/* ---- open / close / drag ---- */
+@keyframes backdropIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes backdropOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sheetOut { from { transform: translateY(0); } to { transform: translateY(105%); } }
+.layer[data-closing] { pointer-events: none; }
+.layer[data-closing] .backdrop { animation: backdropOut 0.24s ease-in forwards; }
+.layer[data-closing] .sheet { animation: sheetOut 0.26s cubic-bezier(0.4, 0, 1, 1) forwards; }
+
+/* handle + header: drag down to close */
+.grabArea { touch-action: none; cursor: grab; flex-shrink: 0; }
+.grabArea:active { cursor: grabbing; }
+.handle {
+  width: 36px; height: 5px; margin: 8px auto 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink-3) 45%, transparent);
+}
+
+.close { transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.2s; }
+.close:active { transform: scale(0.9); }
+@media (hover: hover) and (pointer: fine) {
+  .close:hover { background: var(--surface-soft); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .backdrop, .layer[data-closing] .sheet, .layer[data-closing] .backdrop { animation-duration: 0.01ms !important; }
+}
+
+/* the handle sits above the header, so the header itself can be a little shorter */
+.grabArea .header { min-height: 56px; padding-top: 4px; }
+
+.voiceSkeleton { display: block; height: 14px; width: 78%; border-radius: 7px; margin-top: 2px; }
+
+/* ---- keyboard shortcuts ---- */
+.shortcuts { padding: 8px 24px 4px; border-top: 1px solid var(--hair); margin: 0 0 8px; }
+.shortcuts h3 { margin: 14px 0 10px; }
+.shortcuts dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; font-size: 13.5px; color: var(--ink-2); }
+.shortcuts dt { white-space: nowrap; }
+.shortcuts dd { margin: 0; }
+.shortcuts kbd {
+  display: inline-block; min-width: 1.8em; padding: 1px 6px; text-align: center;
+  border: 1px solid var(--hair); border-bottom-width: 2px; border-radius: 6px;
+  background: var(--surface-soft); color: var(--ink); font: inherit; font-size: 12px;
+}
+
+.installHint { font-size: 13.5px; color: var(--ink-3); text-align: right; }
+
+/* Tablets and desktops: Settings is a centred dialog, so it fades/scales out instead of sliding down,
+   and there is no drag handle. */
+@media (min-width: 640px) {
+  .layer[data-closing] .sheet { animation: panelOut 0.2s ease-in forwards; }
+  @keyframes panelOut { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.94); } }
+  .handle { display: none; }
+  .grabArea { cursor: default; touch-action: auto; }
 }

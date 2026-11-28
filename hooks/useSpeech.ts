@@ -1,115 +1,99 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import {
+  SpeechController,
+  pickVoice,
+  type SpeechCallbacks,
+  type SpeechState,
+  type SynthLike,
+  type UtteranceLike,
+} from "@/lib/voice/speechController";
 
-export function useSpeech() {
-  const [supported, setSupported] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
-  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
-  const pendingCountRef = useRef(0);
+const IDLE: SpeechState = { speaking: false, voicesReady: false };
+const subscribeNever = () => () => {};
+const synthesisSupported = () => "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
 
-  useEffect(() => {
-    const isSupported =
-      typeof window !== "undefined" &&
-      "speechSynthesis" in window &&
-      typeof SpeechSynthesisUtterance !== "undefined";
-    setSupported(isSupported);
-    if (!isSupported) return;
-
-    const loadVoices = () => {
-      try {
-        voicesRef.current = window.speechSynthesis.getVoices();
-      } catch {
-        voicesRef.current = [];
-      }
-    };
-
-    loadVoices();
-    window.speechSynthesis.addEventListener("voiceschanged", loadVoices);
-    return () => {
-      window.speechSynthesis.removeEventListener("voiceschanged", loadVoices);
-    };
-  }, []);
-
-  const cancel = useCallback(() => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-    } catch {
-      // Ignore cancel errors
-    }
-    pendingCountRef.current = 0;
-    setSpeaking(false);
-  }, []);
-
-  const speak = useCallback((text: string, lang?: string) => {
-    if (
-      typeof window === "undefined" ||
-      !("speechSynthesis" in window) ||
-      typeof SpeechSynthesisUtterance === "undefined"
-    ) {
-      return;
-    }
-    const clean = text.trim();
-    if (!clean) return;
-
-    try {
-      if (window.speechSynthesis.paused) {
-        window.speechSynthesis.resume();
-      }
-
-      const utterance = new SpeechSynthesisUtterance(clean);
-      if (lang) {
-        utterance.lang = lang;
-        const target = lang.toLowerCase().replace("_", "-");
-        const exact = voicesRef.current.find(
-          (v) => v.lang.toLowerCase().replace("_", "-") === target
-        );
-        const prefix = target.split("-")[0];
-        const fallback =
-          exact ??
-          voicesRef.current.find((v) =>
-            v.lang.toLowerCase().replace("_", "-").startsWith(prefix)
-          );
-        if (fallback) {
-          utterance.voice = fallback;
-        }
-      }
-
-      pendingCountRef.current += 1;
-      setSpeaking(true);
-
-      utterance.onstart = () => {
-        setSpeaking(true);
-      };
-
-      utterance.onend = () => {
-        pendingCountRef.current = Math.max(0, pendingCountRef.current - 1);
-        if (pendingCountRef.current === 0) {
-          setSpeaking(false);
-        }
-      };
-
-      utterance.onerror = () => {
-        pendingCountRef.current = Math.max(0, pendingCountRef.current - 1);
-        if (pendingCountRef.current === 0) {
-          setSpeaking(false);
-        }
-      };
-
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      pendingCountRef.current = Math.max(0, pendingCountRef.current - 1);
-      if (pendingCountRef.current === 0) {
-        setSpeaking(false);
-      }
-    }
-  }, []);
-
-  useEffect(() => () => {
-    cancel();
-  }, [cancel]);
-
-  return { supported, speaking, speak, cancel };
+function onVoicesChanged(listener: () => void) {
+  window.speechSynthesis.addEventListener("voiceschanged", listener);
+  return () => window.speechSynthesis.removeEventListener("voiceschanged", listener);
 }
 
+function createController() {
+  if (typeof window === "undefined") return null;
+  const supported = synthesisSupported();
+  const ua = navigator.userAgent;
+  return new SpeechController({
+    synth: supported ? (window.speechSynthesis as unknown as SynthLike) : null,
+    createUtterance: (text) => new SpeechSynthesisUtterance(text) as unknown as UtteranceLike,
+    onVoicesChanged,
+    setTimeout: (fn, ms) => window.setTimeout(fn, ms),
+    clearTimeout: (id) => window.clearTimeout(id as number),
+    setInterval: (fn, ms) => window.setInterval(fn, ms),
+    clearInterval: (id) => window.clearInterval(id as number),
+    now: () => performance.now(),
+    // Desktop Chrome/Edge stop online voices after ~15 s; pause/resume misbehaves on Android, so not there.
+    needsKeepAlive: /Chrome\//.test(ua) && !/Android|Mobile/.test(ua),
+  });
+}
+
+/** Text-to-speech queue. See lib/voice/speechController.ts for the details. */
+export function useSpeech(callbacks: SpeechCallbacks = {}) {
+  const [controller] = useState(createController);
+  const supported = useSyncExternalStore(subscribeNever, synthesisSupported, () => false);
+  const state = useSyncExternalStore(
+    controller?.subscribe ?? subscribeNever,
+    controller?.getState ?? (() => IDLE),
+    () => IDLE
+  );
+
+  useLayoutEffect(() => {
+    controller?.setCallbacks(callbacks);
+  });
+
+  useEffect(() => () => controller?.dispose(), [controller]);
+
+  return {
+    supported,
+    speaking: state.speaking,
+    voicesReady: state.voicesReady,
+    speak: (text: string, lang: string) => controller?.speak(text, lang),
+    cancel: () => controller?.cancel(),
+    /** Call inside a user gesture: lets iOS Safari speak later replies. */
+    unlock: () => controller?.unlock(),
+    /** True while anything is queued or playing. Safe to call from async code. */
+    isBusy: () => controller?.isBusy() ?? false,
+  };
+}
+
+/**
+ * For Settings: whether this browser can listen in `lang`, and which voice will read replies.
+ * voice: undefined = still loading, null = no voice for that language.
+ */
+export function useVoiceInfo(lang: string) {
+  const recognition = useSyncExternalStore(
+    subscribeNever,
+    () => !!(window.SpeechRecognition || window.webkitSpeechRecognition),
+    () => false
+  );
+  const synthesis = useSyncExternalStore(subscribeNever, synthesisSupported, () => false);
+  const voiceKey = useSyncExternalStore(
+    (listener) => (synthesisSupported() ? onVoicesChanged(listener) : () => {}),
+    () => {
+      if (!synthesisSupported()) return "unsupported";
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices.length) return "loading";
+      const voice = pickVoice(voices, lang);
+      return voice ? `${voice.name}\u0000${voice.lang}` : "none";
+    },
+    () => "loading"
+  );
+  const [voiceName, voiceLang] = voiceKey.includes("\u0000") ? voiceKey.split("\u0000") : [null, null];
+  return {
+    recognitionSupported: recognition,
+    synthesisSupported: synthesis,
+    voiceStatus: voiceKey === "unsupported" || voiceKey === "loading" || voiceKey === "none" ? voiceKey : ("ready" as const),
+    voiceName,
+    voiceLang,
+  };
+}

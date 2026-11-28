@@ -1,11 +1,14 @@
+/* page = [sidebar (docked on wide screens)] + the main area */
+.shell { position: absolute; inset: 0; display: flex; }
 .home {
   --p: 0; /* 0 home -> 1 voice mode (registered with @property in globals.css so it can transition) */
-  position: absolute; inset: 0;
+  position: relative; flex: 1 1 auto; min-width: 0; height: 100%;
   display: flex; flex-direction: column;
   background: radial-gradient(120% 70% at 50% 28%, var(--surface-strong) 0%, var(--bg) 60%, var(--bg-deep) 100%);
   transition: --p 0.75s cubic-bezier(0.5, 0, 0.2, 1), --cx 0.85s cubic-bezier(0.16, 0.84, 0.3, 1), --cy 1.15s cubic-bezier(0.5, 0, 0.25, 1), --s 0.7s cubic-bezier(0.22, 0.9, 0.28, 1), --tx 0.55s cubic-bezier(0.3, 0.9, 0.3, 1); /* different easings -> the mascot flies in a curve */
 }
 .column {
+  container-type: size; /* so the new-chat layout can use cqh (a share of this column's height) */
   position: relative;
   display: flex;
   flex-direction: column;
@@ -21,13 +24,15 @@
 .goChat { opacity: calc(max(0, 1 - var(--p) * 1.8) * max(0, 1 - var(--cy) * 3)); }
 .noTouch { pointer-events: none; }
 .body { flex: 1; position: relative; }
-.dim { opacity: calc(1 - var(--s) * 0.78); filter: blur(calc(var(--s) * 3px)); }
+/* Behind the My day sheet: dim only (an animated blur repaints the whole screen every frame). */
+.dim { opacity: calc(1 - var(--s) * 0.78); }
 .fadeS { opacity: calc(max(0, 1 - var(--p) * 1.8) * max(0, 1 - var(--s) * 2.5)); }
 .fadeSl { opacity: max(0, calc(1 - var(--s) * 2.5)); }
 .swapA, .swapB { position: absolute; inset: 0; display: grid; place-items: center; }
 .swapA { opacity: max(0, calc(1 - var(--s) * 2.2)); }
 .swapB { opacity: max(0, calc(var(--s) * 2.2 - 0.6)); }
-.chatWrap { position: absolute; inset: 0; }
+/* the chat fades out behind voice mode (voice turns are added to it, but the voice layer is the focus) */
+.chatWrap { position: absolute; inset: 0; opacity: max(0, calc(1 - var(--p) * 1.8)); }
 
 .top {
   position: absolute; top: 0; left: 0; right: 0; z-index: 5;
@@ -88,19 +93,70 @@
     + 32% * var(--p)
   ) * (1 - var(--s)) + (31% - 34px) * var(--s));
   width: 170px; height: 170px;
-  transform: translate(-50%, -50%) scale(calc((0.212 + 0.788 * var(--p) * var(--vm)) * (1 - 0.25 * var(--cx) * (1 - var(--p))) * (1 + var(--lv) * 0.08) * (1 + var(--hop) * 0.06)));
+  /* --hop is set on this element by Home (small bounce on New chat / context change); the voice level
+     (--lv) is also set here and used inside the mascot itself. */
+  --hop: 0; --lv: 0;
+  /* --peek / --peekX / --peekY: perched on the composer, above the caret, while you type in a chat (set by Home) */
+  transform:
+    translate(-50%, -50%)
+    translate(calc(var(--peekX) * var(--peek) * 1px), calc(var(--peekY) * var(--peek) * 1px))
+    scale(calc((0.212 + 0.788 * var(--p) * var(--vm)) * (1 - 0.25 * var(--cx) * (1 - var(--p))) * (1 + var(--hop) * 0.06)));
+  /* registered properties: only these ease (dragging stays 1:1); the hop down is springy, following the caret is quick */
+  transition:
+    --hop 0.26s cubic-bezier(0.3, 1.6, 0.5, 1),
+    --peek 0.5s cubic-bezier(0.3, 1.45, 0.5, 1),
+    --peekX 0.28s cubic-bezier(0.2, 0.8, 0.3, 1),
+    --peekY 0.4s ease;
   pointer-events: auto; touch-action: none; cursor: grab;
 }
 .mascotPos::before { content: ""; position: absolute; inset: -40px; } /* bigger touch target */
 
 /* ---- voice mode text + End button ---- */
-.voice { position: absolute; inset: 0; pointer-events: auto; opacity: max(0, calc((var(--p) - 0.45) * 2)); }
+/* The voice layer covers the screen but only its buttons take taps, so the mascot underneath stays tappable. */
+.voice { position: absolute; inset: 0; pointer-events: none; opacity: max(0, calc((var(--p) - 0.45) * 2)); }
+.voice:not(.noTouch) .end { pointer-events: auto; }
 .listening {
   position: absolute; left: 0; right: 0; top: 47%;
-  text-align: center; font-size: 20px; letter-spacing: -0.01em;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 0 var(--pad-x);
+  text-align: center; letter-spacing: -0.01em;
   color: var(--ink-3); transition: color .6s ease;
+  pointer-events: none;
 }
 .listening.live { color: var(--ink); }
+.voiceLabel { font-size: 20px; max-width: 26em; }
+/* live transcript while the user speaks (and their words while the assistant thinks) */
+.transcript {
+  max-width: min(32em, 100%); max-height: 5.6em; overflow: hidden;
+  font-size: 16px; line-height: 1.4; color: var(--ink-2);
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
+}
+.voiceHint { font-size: 12.5px; color: var(--ink-3); }
+[data-voice-state="error"] .voiceLabel { color: var(--red); font-size: 16px; line-height: 1.4; }
+[data-voice-state="idle"] .voiceLabel { font-size: 16px; color: var(--ink-2); }
+
+.voiceControls { display: flex; align-items: center; gap: 22px; }
+.voiceSide {
+  width: 46px; height: 46px; border-radius: 50%; cursor: pointer;
+  display: grid; place-items: center;
+  border: 1px solid var(--hair); background: var(--surface-strong); color: var(--ink);
+  box-shadow: 0 6px 16px var(--shadow); transition: transform .15s, opacity .2s;
+}
+.voiceSide:active:not(:disabled) { transform: scale(.92); }
+.voiceSide:disabled { opacity: .35; cursor: default; box-shadow: none; }
+.voiceSide[aria-pressed="true"] { color: var(--red); }
+
+/* ---- mascot cues in voice mode (listening/thinking/speaking animations live in Mascot.module.css) ---- */
+.mascotPos::after {
+  content: ""; position: absolute; inset: 6%; border-radius: 50%;
+  pointer-events: none; opacity: 0; transition: opacity .3s;
+}
+/* error: a still red ring */
+[data-voice-state="error"] .mascotPos::after {
+  opacity: 1; border: 3px solid color-mix(in srgb, var(--red) 55%, transparent);
+}
+/* waiting for a tap: the blob fades back a little (opacity, not a filter, to stay compositor-only) */
+[data-voice-state="idle"] .mascotPos, [data-voice-state="error"] .mascotPos { opacity: .75; }
 .end {
   position: absolute; left: 0; right: 0; bottom: calc(6% + 6px);
   display: flex; flex-direction: column; align-items: center; gap: 9px;
@@ -114,10 +170,65 @@
 .endBtn:active { transform: scale(.92); }
 
 /* higher specificity so these win over the pointer-events: auto set above */
-.mascotPos.noTouch, .voice.noTouch { pointer-events: none; }
+.mascotPos.noTouch, .voice.noTouch, .voice.noTouch .end { pointer-events: none; }
 
 @media (max-height: 600px) {
   .center { justify-content: flex-start; padding-top: 96px; }
   .chips { margin-top: 18px; gap: 8px; }
   .end { bottom: calc(3% + 6px); }
 }
+
+/* ---- press + hover feedback ---- */
+.round { transition: transform .16s cubic-bezier(.2,.8,.2,1), background-color .2s, color .2s; }
+.round:not(:disabled):active { transform: scale(.92); }
+.voiceSide:not(:disabled):active, .endBtn:active { transform: scale(.9); }
+@media (hover: hover) and (pointer: fine) {
+  .round:not(:disabled):hover { transform: translateY(-1px); color: var(--ink); background: var(--surface-strong); }
+  .chip:hover { transform: translateY(-1px); }
+  .chip:active { transform: scale(.96); }
+  .voiceSide:not(:disabled):hover { transform: translateY(-1px); }
+  .endBtn:hover { transform: scale(1.04); }
+}
+
+.round[hidden] { display: none; }
+
+/* =====================================================================
+   Claude-style layout (Puddle colours)
+   ===================================================================== */
+/* header: plain icon buttons, the chat's title in the middle */
+.plain { background: transparent; box-shadow: none; }
+@media (hover: hover) and (pointer: fine) {
+  .plain:not(:disabled):hover { background: var(--surface); }
+}
+.chatTitle {
+  position: absolute; left: 50%; top: calc(var(--top-pad) + 22px);
+  transform: translate(-50%, -50%);
+  max-width: min(60%, 420px);
+  font-size: 14.5px; font-weight: 600; color: var(--ink-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: calc(var(--cy) * (1 - var(--s)));
+  pointer-events: none;
+}
+
+/* suggestions under the box (tablets/desktops only; phones keep them under the greeting) */
+.chipsBelow { display: none; }
+
+@media (min-width: 640px) {
+  /* New chat: greeting and message box together in the middle; the box glides to the bottom when the chat
+     starts (--cy 0 → 1). transform only, so it stays smooth. */
+  .dock { transform: translateY(calc((1 - var(--cy)) * (118px - 50cqh))); }
+  .center { justify-content: flex-end; padding: 0 0 calc(50cqh - 70px); }
+  .center .chips { display: none; }
+  .chipsBelow {
+    display: flex; justify-content: center; gap: 10px;
+    position: absolute; left: 0; right: 0; top: calc(100% - 6px);
+    opacity: max(0, calc(1 - var(--cy) * 3));
+  }
+  .chipsBelow[inert] { pointer-events: none; }
+}
+@media (min-width: 640px) and (max-height: 600px) {
+  .dock { transform: none; }
+  .center { justify-content: center; padding: 96px 0 0; }
+}
+
+.dock { position: relative; }

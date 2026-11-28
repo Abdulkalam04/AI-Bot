@@ -104,3 +104,36 @@
   }
 }
 
+
+.guestButton {
+  margin-top: 10px;
+  background: var(--indigo);
+  border-color: var(--indigo);
+  color: #fff;
+}
+.guestButton:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--indigo) 88%, #000);
+  border-color: var(--indigo);
+}
+
+.notice {
+  margin-top: 14px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  text-align: left;
+  width: 100%;
+}
+.warning {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--red) 30%, var(--hair));
+  background: color-mix(in srgb, var(--red) 7%, var(--surface));
+  color: var(--ink);
+}
+
+.skeletons { width: 100%; display: grid; gap: 10px; }
+.skeletonButton { height: 52px; border-radius: 16px; }
+.guestButton { animation: optionIn 0.3s ease-out both; }
+.googleButton { animation: optionIn 0.3s ease-out both; }
+@keyframes optionIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }

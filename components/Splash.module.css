@@ -70,8 +70,9 @@
 .eyes i:nth-child(1) { left: 31%; }
 .eyes i:nth-child(2) { left: 56%; }
 
+/* transform-only wobble (animating border-radius would repaint the big gradient every frame) */
 @keyframes morph {
-  0%   { border-radius: 52% 48% 55% 45% / 48% 54% 46% 52%; transform: scale(1); }
-  50%  { border-radius: 46% 54% 48% 52% / 55% 45% 56% 44%; transform: scale(1.02, 0.985); }
-  100% { border-radius: 55% 45% 50% 50% / 46% 56% 44% 54%; transform: scale(0.99, 1.025); }
+  0%   { transform: rotate(-2deg) scale(1); }
+  50%  { transform: rotate(2deg) scale(1.02, 0.985); }
+  100% { transform: rotate(-1deg) scale(0.99, 1.025); }
 }

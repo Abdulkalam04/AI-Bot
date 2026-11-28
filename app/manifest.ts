@@ -2,11 +2,17 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
     name: "Puddle",
     short_name: "Puddle",
     description: "Your thoughtful personal AI companion",
+    lang: "en",
+    dir: "ltr",
     start_url: "/",
+    scope: "/",
     display: "standalone",
+    orientation: "any",
+    categories: ["productivity", "utilities"],
     background_color: "#f2f2ef",
     theme_color: "#463ac5",
     icons: [

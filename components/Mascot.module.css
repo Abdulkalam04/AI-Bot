@@ -1,10 +1,19 @@
-/* Everything is sized in em; the component sets font-size = its pixel width. */
+/* Everything is sized in em; the component sets font-size = its pixel width.
+   Performance rule: every animation here changes only `transform` or `opacity` (compositor-only, 60fps). */
 .wrap {
   position: relative;
   flex: none;
   transform: scale(var(--sx, 1), var(--sy, 1));
   transition: transform 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
   transform-origin: 50% 60%;
+}
+
+/* The body carries the state animation; the blob inside carries the idle wobble. Separate layers,
+   so the two transforms combine instead of overriding each other. */
+.body {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 85%;
 }
 
 .blob {
@@ -30,7 +39,12 @@
 }
 
 /* ---- eyes ---- */
-.eyes { position: absolute; left: 0; right: 0; top: 36%; height: 0.24em; }
+.eyes {
+  position: absolute; left: 0; right: 0; top: 36%; height: 0.24em;
+  /* gaze: --lookX (-1 left .. 1 right) and --lookY (0 ahead .. 1 down), inherited from the parent */
+  transform: translate(calc(var(--lookX, 0) * 0.08em), calc(var(--lookY, 0) * 0.07em));
+  transition: transform 0.18s ease-out;
+}
 .pills, .arcs {
   position: absolute; inset: 0;
   display: flex; align-items: center; justify-content: center; gap: 0.15em;
@@ -54,32 +68,146 @@
 [data-mood="happy"] .pills { opacity: 0; transform: scale(0.8); }
 [data-mood="happy"] .arcs  { opacity: 1; transform: scale(1); }
 
-/* ---- organic wobble (big sizes) ---- */
-.morph { animation: morph 7s ease-in-out infinite alternate, tilt 9s ease-in-out infinite alternate; }
-
-@keyframes morph {
-  0%   { border-radius: 52% 48% 46% 54% / 50% 54% 46% 50%; }
-  25%  { border-radius: 46% 54% 52% 48% / 54% 46% 54% 46%; }
-  50%  { border-radius: 50% 50% 44% 56% / 46% 52% 48% 54%; }
-  75%  { border-radius: 54% 46% 50% 50% / 52% 48% 52% 48%; }
-  100% { border-radius: 48% 52% 54% 46% / 48% 56% 44% 52%; }
+/* ---- mouth (only while speaking) ---- */
+.mouth {
+  position: absolute;
+  left: 50%; top: 63%;
+  width: 0.12em; height: 0.07em;
+  margin-left: -0.06em;
+  border-radius: 0 0 0.07em 0.07em;
+  background: rgba(255, 255, 255, 0.92);
+  opacity: 0;
+  transform: scaleY(0.2);
+  transition: opacity 0.18s ease, transform 0.18s ease;
 }
-@keyframes tilt {
-  from { transform: rotate(-5deg) scale(1); }
-  to   { transform: rotate(5deg) scale(1.025); }
+
+/* ---- organic wobble (big sizes): transform-only, no border-radius repaints ---- */
+.morph { animation: wobble 7s ease-in-out infinite alternate; }
+@keyframes wobble {
+  0%   { transform: rotate(-4deg) scale(1.015, 0.985); }
+  25%  { transform: rotate(-1deg) scale(0.99, 1.012); }
+  50%  { transform: rotate(2deg) scale(1.012, 0.99); }
+  75%  { transform: rotate(4deg) scale(0.988, 1.014); }
+  100% { transform: rotate(1deg) scale(1.02, 0.98); }
 }
 @keyframes blink {
   0%, 91%, 100% { transform: scaleY(1); }
   94.5%         { transform: scaleY(0.1) scaleX(1.15); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .morph, .pills i { animation: none; }
+/* ================= states ================= */
+
+/* idle: slow breathing */
+[data-state="idle"] .body { animation: breathe 4.2s ease-in-out infinite; }
+@keyframes breathe {
+  0%, 100% { transform: none; }
+  50%      { transform: translateY(-1.2%) scale(1.02, 1.035); }
 }
 
-:global(html[data-motion="calm"]) .morph {
-  animation-duration: 14s, 18s;
+/* listening: body follows the voice volume (--lv, set ~60x/s on an ancestor), halo breathes outwards */
+[data-state="listening"] .body {
+  transform: scale(calc(1 + var(--lv, 0) * 0.12), calc(1 + var(--lv, 0) * 0.16));
+  transition: transform 90ms linear;
 }
-:global(html[data-motion="calm"]) .pills i {
-  animation-duration: 9.2s;
+.halo {
+  position: absolute; inset: 2%;
+  border-radius: 50%;
+  border: 0.02em solid color-mix(in srgb, #6b61e3 60%, transparent);
+  opacity: 0;
+  pointer-events: none;
 }
+[data-state="listening"] .halo { animation: halo 1.6s ease-out infinite; }
+@keyframes halo {
+  from { opacity: 0.85; transform: scale(0.96); }
+  to   { opacity: 0;    transform: scale(1.3); }
+}
+
+/* thinking: wobble + dots */
+[data-state="thinking"] .body { animation: think 1.2s ease-in-out infinite; }
+@keyframes think {
+  0%, 100% { transform: rotate(-5deg) translateX(-1%); }
+  50%      { transform: rotate(5deg) translateX(1%); }
+}
+.dots {
+  position: absolute;
+  left: 50%; top: -14%;
+  display: flex; gap: 0.05em;
+  transform: translateX(-50%);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+.dots i {
+  width: 0.055em; height: 0.055em; border-radius: 50%;
+  background: #6b61e3;
+}
+[data-state="thinking"] .dots { opacity: 1; }
+[data-state="thinking"] .dots i { animation: dot 1s ease-in-out infinite; }
+[data-state="thinking"] .dots i:nth-child(2) { animation-delay: 0.15s; }
+[data-state="thinking"] .dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes dot {
+  0%, 70%, 100% { opacity: 0.35; transform: translateY(0); }
+  35%           { opacity: 1;    transform: translateY(-0.04em); }
+}
+
+/* speaking: mouth opens and closes, body pulses a little */
+[data-state="speaking"] .body { animation: talk 0.46s ease-in-out infinite alternate; }
+@keyframes talk {
+  from { transform: none; }
+  to   { transform: scale(1.035, 0.975); }
+}
+[data-state="speaking"] .mouth { opacity: 1; animation: mouth 0.24s ease-in-out infinite alternate; }
+@keyframes mouth {
+  from { transform: scaleY(0.25); }
+  to   { transform: scaleY(1.15); }
+}
+
+/* celebrate: squash, hop, land; sparkles fly out */
+[data-state="celebrate"] .body { animation: celebrate 0.9s cubic-bezier(0.3, 1.3, 0.5, 1) both; }
+@keyframes celebrate {
+  0%   { transform: none; }
+  18%  { transform: translateY(3%) scale(1.12, 0.86); }
+  45%  { transform: translateY(-20%) scale(0.94, 1.08) rotate(-4deg); }
+  70%  { transform: translateY(0) scale(1.07, 0.94); }
+  85%  { transform: scale(0.98, 1.02); }
+  100% { transform: none; }
+}
+.sparkles { position: absolute; inset: 0; pointer-events: none; }
+.sparkles i {
+  position: absolute; left: 50%; top: 40%;
+  width: 0.06em; height: 0.06em; margin: -0.03em;
+  border-radius: 50%;
+  background: #ffc857;
+  opacity: 0;
+  animation: sparkle 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) 0.15s both;
+}
+.sparkles i:nth-child(even) { background: #8f86ff; }
+.sparkles i:nth-child(1) { --x: -0.62em; --y: -0.42em; }
+.sparkles i:nth-child(2) { --x: -0.34em; --y: -0.66em; }
+.sparkles i:nth-child(3) { --x: 0em;     --y: -0.76em; }
+.sparkles i:nth-child(4) { --x: 0.34em;  --y: -0.66em; }
+.sparkles i:nth-child(5) { --x: 0.62em;  --y: -0.42em; }
+.sparkles i:nth-child(6) { --x: 0.5em;   --y: 0.1em; }
+@keyframes sparkle {
+  0%   { opacity: 1; transform: translate(0, 0) scale(0.4); }
+  70%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(1); }
+}
+
+/* ================= reduced motion =================
+   No movement at all; states stay readable through static cues (dots, mouth, ^ ^ eyes). */
+@media (prefers-reduced-motion: reduce) {
+  .morph, .pills i, .body, .halo, .dots i, .mouth, .sparkles { animation: none !important; }
+  [data-state] .body { transform: none !important; transition: none; }
+  .sparkles { display: none; }
+  [data-state="speaking"] .mouth { transform: scaleY(0.8); }
+}
+:global(html[data-motion="off"]) .morph,
+:global(html[data-motion="off"]) .pills i,
+:global(html[data-motion="off"]) .body,
+:global(html[data-motion="off"]) .halo,
+:global(html[data-motion="off"]) .dots i,
+:global(html[data-motion="off"]) .mouth { animation: none !important; }
+:global(html[data-motion="off"]) [data-state] .body { transform: none !important; transition: none; }
+:global(html[data-motion="off"]) .sparkles { display: none; }
+:global(html[data-motion="off"]) [data-state="speaking"] .mouth { transform: scaleY(0.8); }

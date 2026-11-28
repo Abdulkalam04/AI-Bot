@@ -25,6 +25,11 @@ function cleanupStale(windowMs: number) {
 
 /**
  * In-memory sliding-window rate limiter per user.
+ *
+ * LIMITATION: the counts live in this server process only. They reset on restart and are not
+ * shared between instances, so on serverless/multi-instance hosting (Vercel, Netlify, several
+ * `next start` replicas) the real limit is `limit x number of instances`. For that kind of
+ * deployment, swap this for a shared store such as Upstash Redis (@upstash/ratelimit).
  * @param key Unique identifier (e.g. user ID or email)
  * @param limit Max allowed requests within the window (default 30)
  * @param windowMs Window size in milliseconds (default 60,000 = 1 minute)

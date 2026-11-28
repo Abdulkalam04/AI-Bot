@@ -11,6 +11,8 @@ const inter = Inter({ subsets: ["latin"], display: "swap", variable: "--font-int
 
 export const metadata: Metadata = {
   title: APP_NAME,
+  description: "Your friendly AI assistant: chat, voice, files and a to-do list for your day.",
+  applicationName: APP_NAME,
   icons: {
     apple: "/apple-touch-icon.png",
   },
@@ -33,7 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var s=JSON.parse(localStorage.getItem("puddle-settings")||"{}");var a=s.appearance||"system";var dark=a==="dark"||(a==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=dark?"dark":"light";var motion=s.motion||"full";if(matchMedia("(prefers-reduced-motion: reduce)").matches)motion="off";document.documentElement.dataset.motion=motion;}catch(e){document.documentElement.dataset.theme="light";document.documentElement.dataset.motion="full";}}())`,
+            __html: `(function(){try{var s=JSON.parse(localStorage.getItem("puddle-settings")||"{}");var a=s.appearance||"system";var dark=a==="dark"||(a==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=dark?"dark":"light";var motion=matchMedia("(prefers-reduced-motion: reduce)").matches?"off":"full";document.documentElement.dataset.motion=motion;}catch(e){document.documentElement.dataset.theme="light";document.documentElement.dataset.motion="full";}}())`,
           }}
         />
       </head>

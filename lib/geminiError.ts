@@ -99,7 +99,12 @@ export function parseGeminiError(error: unknown, sanitize: (s: string) => string
   const out = (st: number, message: string): ParsedGeminiError => ({ status: st, message, apiStatus, detail, wasJson });
 
   if (status === 429 || lower.includes("resource_exhausted") || lower.includes("quota")) {
-    return out(429, "Rate limit reached. Please wait a moment and try again.");
+    return out(
+      429,
+      lower.includes("quota") || lower.includes("billing")
+        ? "This Gemini API key has used up its quota (free-tier limits reset per minute and per day). Try again later, or check the plan at aistudio.google.com."
+        : "Gemini is busy with too many requests right now. Wait a moment and try again."
+    );
   }
   if (
     reason === "API_KEY_INVALID" ||
@@ -116,7 +121,10 @@ export function parseGeminiError(error: unknown, sanitize: (s: string) => string
     return out(status === 401 ? 401 : 403, "Gemini denied access. Check that the API key is allowed to use the Generative Language API.");
   }
   if (status === 404) {
-    return out(404, "Gemini could not find the model. Check the model name in app/api/chat/route.ts.");
+    return out(404, "The assistant's AI model isn't available for this API key. Check GEMINI_MODEL (or the default in app/api/chat/route.ts).");
+  }
+  if (/fetch failed|enotfound|econnrefused|econnreset|etimedout|eai_again|network/.test(lower)) {
+    return out(502, "The server couldn't reach Gemini. Check its internet connection (or proxy) and try again.");
   }
   if (status === 503 || lower.includes("overloaded") || lower.includes("unavailable")) {
     return out(503, "The assistant is overloaded. Please try again shortly.");
@@ -130,6 +138,6 @@ export function parseGeminiError(error: unknown, sanitize: (s: string) => string
   }
   return out(
     status >= 400 && status < 600 ? status : 500,
-    status >= 500 ? "Internal assistant error" : `Gemini error (${status})${detail ? `: ${detail}` : ""}`
+    status >= 500 ? "The assistant ran into a problem. Please try again." : `Gemini error (${status})${detail ? `: ${detail}` : ""}`
   );
 }

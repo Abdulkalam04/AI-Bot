@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import styles from "./ContextPopover.module.css";
 import { STRINGS } from "@/lib/strings";
+import type { ChatContextValue } from "@/lib/types";
 
-export type ContextValue = { label: string; iso: string };
+export type ContextValue = ChatContextValue;
 
 const OPTIONS: ContextValue[] = [
   { label: STRINGS.today, iso: "today" },
@@ -13,32 +14,34 @@ const OPTIONS: ContextValue[] = [
 ];
 
 type Props = {
-  open: boolean;
   value: ContextValue;
   anchorRef: RefObject<HTMLButtonElement | null>;
   onSelect: (value: ContextValue) => void;
   onClose: () => void;
 };
 
-export default function ContextPopover({ open, value, anchorRef, onSelect, onClose }: Props) {
+/** Render only while open (`{open && <ContextPopover … />}`) so its state starts fresh each time. */
+export default function ContextPopover({ value, anchorRef, onSelect, onClose }: Props) {
   const [pickDate, setPickDate] = useState(false);
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(() => Math.max(0, OPTIONS.findIndex((item) => item.iso === value.iso)));
   const panel = useRef<HTMLDivElement>(null);
 
+  // Always the latest onClose, without re-running the effect when the parent re-renders.
+  const close = useEffectEvent(() => onClose());
+  const isOutside = useEffectEvent((target: Node) => !panel.current?.contains(target) && !anchorRef.current?.contains(target));
+  const focusAnchor = useEffectEvent(() => anchorRef.current?.focus());
+
   useEffect(() => {
-    if (!open) return;
-    setPickDate(false);
-    setActive(Math.max(0, OPTIONS.findIndex((item) => item.label === value.label)));
-    panel.current?.querySelector<HTMLButtonElement>('[role="option"]')?.focus();
+    panel.current?.querySelectorAll<HTMLButtonElement>('[role="option"]')[0]?.focus();
 
     const onOutside = (event: PointerEvent) => {
-      if (!panel.current?.contains(event.target as Node) && !anchorRef.current?.contains(event.target as Node)) onClose();
+      if (isOutside(event.target as Node)) close();
     };
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault();
-        onClose();
-        anchorRef.current?.focus();
+        close();
+        focusAnchor();
       }
     };
     document.addEventListener("pointerdown", onOutside);
@@ -47,9 +50,7 @@ export default function ContextPopover({ open, value, anchorRef, onSelect, onClo
       document.removeEventListener("pointerdown", onOutside);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, value.label, anchorRef, onClose]);
-
-  if (!open) return null;
+  }, []);
 
   const move = (direction: number) => {
     const next = (active + direction + OPTIONS.length + 1) % (OPTIONS.length + 1);

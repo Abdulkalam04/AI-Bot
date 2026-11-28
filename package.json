@@ -5,7 +5,14 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:gemini": "node scripts/test-gemini.mjs",
+    "test:voice": "tsx scripts/test-voice.mjs",
+    "test:unit": "tsx scripts/test-date-context.mjs && tsx scripts/test-voice.mjs && tsx scripts/test-reminders.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
@@ -17,9 +24,17 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.13.0",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.4.6",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

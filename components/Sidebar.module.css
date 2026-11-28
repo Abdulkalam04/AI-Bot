@@ -1,0 +1,107 @@
+/* Chat history sidebar: docked column on wide screens, slide-in drawer on phones and tablets. */
+.sidebar {
+  display: flex; flex-direction: column;
+  width: 272px; height: 100%;
+  background: var(--bg-deep);
+  color: var(--ink);
+}
+.docked {
+  flex: none;
+  border-right: 1px solid var(--hair);
+  animation: dockIn 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes dockIn { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+
+/* ---- drawer ---- */
+.layer { position: absolute; inset: 0; z-index: 55; }
+.backdrop {
+  position: absolute; inset: 0; border: 0; padding: 0; cursor: default;
+  background: color-mix(in srgb, var(--ink) 32%, transparent);
+  animation: fadeIn 0.25s ease-out both;
+}
+.drawer {
+  position: absolute; left: 0; top: 0; bottom: 0;
+  width: min(320px, 86vw);
+  box-shadow: 12px 0 40px var(--shadow);
+  border-radius: 0 22px 22px 0;
+  touch-action: pan-y; /* vertical scroll stays native; a left swipe closes */
+  animation: drawerIn 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.layer[data-closing] { pointer-events: none; }
+.layer[data-closing] .drawer { animation: drawerOut 0.22s cubic-bezier(0.4, 0, 1, 1) forwards; }
+.layer[data-closing] .backdrop { animation: fadeOut 0.22s ease-in forwards; }
+@keyframes drawerIn { from { transform: translateX(-105%); } to { transform: none; } }
+@keyframes drawerOut { from { transform: none; } to { transform: translateX(-105%); } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+
+/* ---- contents ---- */
+.top {
+  display: flex; align-items: center; gap: 10px;
+  padding: max(14px, calc(env(safe-area-inset-top) + 8px)) 10px 10px 16px;
+}
+.logo { width: 26px; height: 26px; flex: none; }
+.brand { flex: 1; font-size: 16px; font-weight: 650; letter-spacing: -0.02em; }
+.iconBtn {
+  width: 36px; height: 36px; border: 0; border-radius: 10px;
+  display: grid; place-items: center;
+  background: transparent; color: var(--ink-2); cursor: pointer;
+}
+.iconBtn:hover { background: var(--surface); color: var(--ink); }
+
+.newChat {
+  display: flex; align-items: center; gap: 10px;
+  margin: 2px 12px 12px; height: 42px; padding: 0 12px;
+  border-radius: 12px; border: 1px solid var(--hair);
+  background: var(--surface-strong); color: var(--ink);
+  font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer;
+  box-shadow: 0 2px 8px var(--shadow);
+}
+.newChat svg { color: var(--indigo); }
+:global(html[data-theme="dark"]) .newChat svg { color: #9d95ff; }
+@media (hover: hover) and (pointer: fine) {
+  .newChat:hover { transform: translateY(-1px); }
+}
+
+.footer { border-top: 1px solid var(--hair); padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); }
+.account {
+  width: 100%; display: flex; align-items: center; gap: 10px;
+  padding: 8px; border: 0; border-radius: 12px;
+  background: transparent; color: var(--ink-2); font: inherit; text-align: left; cursor: pointer;
+}
+.account:hover { background: var(--surface); }
+.avatar {
+  width: 32px; height: 32px; flex: none; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--indigo); color: #fff; font-size: 14px; font-weight: 650;
+}
+.accountText { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.accountName { font-size: 14px; font-weight: 550; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.accountHint { font-size: 12px; color: var(--ink-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  .docked, .drawer, .backdrop, .layer[data-closing] .drawer, .layer[data-closing] .backdrop { animation-duration: 0.01ms !important; }
+}
+
+/* ---- collapsed: icon rail ---- */
+.rail {
+  flex: none; width: 60px; height: 100%;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: max(14px, calc(env(safe-area-inset-top) + 8px)) 0 calc(14px + env(safe-area-inset-bottom));
+  background: var(--bg-deep); border-right: 1px solid var(--hair);
+  animation: fadeIn 0.2s ease-out both;
+}
+.railBtn {
+  width: 40px; height: 40px; border: 0; border-radius: 10px;
+  display: grid; place-items: center;
+  background: transparent; color: var(--ink-2); cursor: pointer;
+}
+.railBtn:hover { background: var(--surface); color: var(--ink); }
+.railNew { color: var(--indigo); }
+:global(html[data-theme="dark"]) .railNew { color: #9d95ff; }
+.railSpacer { flex: 1; }
+.railAvatar {
+  width: 34px; height: 34px; border: 0; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--indigo); color: #fff; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer;
+}

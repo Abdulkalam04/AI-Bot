@@ -1,71 +1,75 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { createLocalStore } from "./localStore";
+import { DEFAULT_VOICE_LANGUAGE, isVoiceLanguage, type VoiceLanguage } from "./voice/languages";
+
+export type { VoiceLanguage } from "./voice/languages";
 
 export type Appearance = "light" | "dark" | "system";
-export type MotionSetting = "full" | "calm" | "off";
-export type VoiceLanguage = "en-US" | "en-IN" | "hi-IN" | "es-ES" | "fr-FR" | "de-DE";
 export type Persona = "friendly" | "concise" | "formal" | "custom";
 
 export type Settings = {
   appearance: Appearance;
-  motion: MotionSetting;
   voiceLanguage: VoiceLanguage;
   speakReplies: boolean;
   persona: Persona;
   customInstructions: string;
+  /** Laptops/desktops: the chat history sidebar is hidden. */
+  sidebarCollapsed: boolean;
 };
 
 const DEFAULT_SETTINGS: Settings = {
   appearance: "system",
-  motion: "full",
-  voiceLanguage: "en-US",
+  voiceLanguage: DEFAULT_VOICE_LANGUAGE,
   speakReplies: true,
   persona: "friendly",
   customInstructions: "",
+  sidebarCollapsed: false,
 };
 
-const STORAGE_KEY = "puddle-settings";
-const SettingsContext = createContext<(Settings & { setSettings: (next: Settings) => void }) | null>(null);
+// Same key the inline theme script in app/layout.tsx reads.
+const store = createLocalStore<Settings>(
+  "puddle-settings",
+  (raw) => {
+    const merged: Settings = { ...DEFAULT_SETTINGS, ...(raw && typeof raw === "object" ? (raw as Partial<Settings>) : {}) };
+    // A language removed from the list (or a corrupted value) falls back to the default.
+    if (!isVoiceLanguage(merged.voiceLanguage)) merged.voiceLanguage = DEFAULT_VOICE_LANGUAGE;
+    return merged;
+  },
+  DEFAULT_SETTINGS
+);
+
+type SettingsContextValue = Settings & { setSettings: (patch: Partial<Settings>) => void };
+const SettingsContext = createContext<SettingsContextValue | null>(null);
+
+const setSettings = (patch: Partial<Settings>) => store.write({ ...store.read(), ...patch });
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
-  const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
+  // Reads localStorage on the client without a setState-in-effect, and without a hydration mismatch.
+  const settings = useSyncExternalStore(store.subscribe, store.read, store.serverSnapshot);
 
+  // Mirror settings onto <html>. The OS "reduce motion" preference wins at display time,
+  // but it is never written back into the stored settings.
   useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(STORAGE_KEY);
-      if (stored) setSettingsState({ ...DEFAULT_SETTINGS, ...JSON.parse(stored) as Partial<Settings> });
-    } catch {
-      setSettingsState(DEFAULT_SETTINGS);
-    }
-
+    const root = document.documentElement;
+    const dark = window.matchMedia("(prefers-color-scheme: dark)");
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduce.matches) setSettingsState((current) => ({ ...current, motion: "off" }));
-  }, []);
-
-  useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const theme = settings.appearance === "system" ? (media.matches ? "dark" : "light") : settings.appearance;
-    document.documentElement.dataset.theme = theme;
-
-    const motion = settings.motion === "off" || window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? "off"
-      : settings.motion;
-    document.documentElement.dataset.motion = motion;
-
-    const onSystemTheme = () => {
-      if (settings.appearance === "system") {
-        document.documentElement.dataset.theme = media.matches ? "dark" : "light";
-      }
+    const apply = () => {
+      root.dataset.theme = settings.appearance === "system" ? (dark.matches ? "dark" : "light") : settings.appearance;
+      root.dataset.motion = reduce.matches ? "off" : "full"; // follows the system "reduce motion" setting
     };
-    media.addEventListener("change", onSystemTheme);
-    return () => media.removeEventListener("change", onSystemTheme);
-  }, [settings]);
+    apply();
+    dark.addEventListener("change", apply);
+    reduce.addEventListener("change", apply);
+    return () => {
+      dark.removeEventListener("change", apply);
+      reduce.removeEventListener("change", apply);
+    };
+  }, [settings.appearance]);
 
-  const setSettings = (next: Settings) => setSettingsState(next);
-  return <SettingsContext.Provider value={{ ...settings, setSettings }}>{children}</SettingsContext.Provider>;
+  const value = useMemo(() => ({ ...settings, setSettings }), [settings]);
+  return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
 
 export function useSettings() {
